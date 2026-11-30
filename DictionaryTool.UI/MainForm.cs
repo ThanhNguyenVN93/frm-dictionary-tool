@@ -635,10 +635,27 @@ namespace DictionaryTool.UI
             }
             catch (OperationCanceledException)
             {
+                if (ReferenceEquals(cts, _searchCts) && !IsDisposed)
+                {
+                    if (!cts.IsCancellationRequested)
+                    {
+                        HideLoading();
+                        ShowError(UiStrings.ErrNetwork, canRetry: true, isSystemError: true);
+                    }
+                }
+                return;
+            }
+            catch (Exception)
+            {
+                if (ReferenceEquals(cts, _searchCts) && !IsDisposed)
+                {
+                    HideLoading();
+                    ShowError(UiStrings.ErrNetwork, canRetry: true, isSystemError: true);
+                }
                 return;
             }
 
-            if (cts.IsCancellationRequested || !ReferenceEquals(cts, _searchCts))
+            if (IsDisposed || cts.IsCancellationRequested || !ReferenceEquals(cts, _searchCts))
             {
                 // Đã có tìm kiếm mới hơn bắt đầu trong lúc chờ -> bỏ kết quả này.
                 return;
@@ -969,7 +986,7 @@ namespace DictionaryTool.UI
         private static string BuildResultSummary(TrilingualResult result)
         {
             var parts = new System.Collections.Generic.List<string>();
-            if (!result.VietnameseResult.NotFound && result.VietnameseResult.Definitions?.Count > 0)
+            if (result.VietnameseResult != null && !result.VietnameseResult.NotFound && result.VietnameseResult.Definitions?.Count > 0)
                 parts.Add("VI: " + string.Join(", ", result.VietnameseResult.Definitions.GetRange(0, Math.Min(2, result.VietnameseResult.Definitions.Count))));
             var enDef = result.EnglishResult?.LearnerMeanings?.Count > 0
                 ? result.EnglishResult.LearnerMeanings[0].ShortDefinitions?.Count > 0
@@ -982,7 +999,7 @@ namespace DictionaryTool.UI
                     : null;
             if (result.EnglishResult != null && !result.EnglishResult.NotFound && enDef != null)
                 parts.Add("EN: " + enDef);
-            if (!result.ChineseResult.NotFound)
+            if (result.ChineseResult != null && !result.ChineseResult.NotFound)
                 parts.Add("ZH: " + result.ChineseResult.Simplified);
             return string.Join(" | ", parts);
         }
@@ -1031,17 +1048,33 @@ namespace DictionaryTool.UI
             var query = _currentResultQuery;
             var language = _currentResultLanguage;
 
-            var isBookmarked = await _bookmarkRepository.IsBookmarkedAsync(query, language).ConfigureAwait(true);
-            if (isBookmarked)
+            btnBookmarkToggle.Enabled = false;
+            try
             {
-                await _bookmarkRepository.RemoveAsync(query, language).ConfigureAwait(true);
-            }
-            else
-            {
-                await _bookmarkRepository.AddAsync(query, language).ConfigureAwait(true);
-            }
+                var isBookmarked = await _bookmarkRepository.IsBookmarkedAsync(query, language).ConfigureAwait(true);
+                if (isBookmarked)
+                {
+                    await _bookmarkRepository.RemoveAsync(query, language).ConfigureAwait(true);
+                }
+                else
+                {
+                    await _bookmarkRepository.AddAsync(query, language).ConfigureAwait(true);
+                }
 
-            await RefreshBookmarkButtonAsync().ConfigureAwait(true);
+                await RefreshBookmarkButtonAsync().ConfigureAwait(true);
+            }
+            catch (Exception)
+            {
+                // Keep UI responsive if SQLite fails transiently.
+            }
+            finally
+            {
+                if (!IsDisposed && !_isLoading && !pnlError.Visible &&
+                    _currentResultQuery == query && _currentResultLanguage == language)
+                {
+                    btnBookmarkToggle.Enabled = true;
+                }
+            }
         }
 
         private void btnHistory_Click(object sender, EventArgs e)
@@ -1416,7 +1449,7 @@ namespace DictionaryTool.UI
         {
             var badge = new Guna2Button
             {
-                Text = text.ToUpperInvariant(),
+                Text = (text ?? string.Empty).ToUpperInvariant(),
                 AutoSize = true,
                 Padding = new Padding(8, 4, 8, 4),
                 Font = UiFont.Get(8.5F, FontStyle.Bold),

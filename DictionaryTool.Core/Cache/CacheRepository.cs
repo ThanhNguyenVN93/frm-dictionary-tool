@@ -49,6 +49,8 @@ namespace DictionaryTool.Core.Cache
                 using (var command = connection.CreateCommand())
                 {
                     command.CommandText = @"
+                        PRAGMA busy_timeout=5000;
+                        PRAGMA journal_mode=WAL;
                         CREATE TABLE IF NOT EXISTS WordCache (
                             Word TEXT PRIMARY KEY,
                             ResultJson TEXT NOT NULL,
@@ -72,14 +74,26 @@ namespace DictionaryTool.Core.Cache
                         command.Parameters.AddWithValue("@word", normalizedWord);
 
                         var json = command.ExecuteScalar() as string;
-                        if (json == null)
+                        if (string.IsNullOrEmpty(json))
                         {
                             return null;
                         }
 
-                        var result = JsonConvert.DeserializeObject<WordLookupResult>(json);
-                        result.FromCache = true;
-                        return result;
+                        try
+                        {
+                            var result = JsonConvert.DeserializeObject<WordLookupResult>(json);
+                            if (result == null)
+                            {
+                                return null;
+                            }
+
+                            result.FromCache = true;
+                            return result;
+                        }
+                        catch (JsonException)
+                        {
+                            return null;
+                        }
                     }
                 }
             });
@@ -87,6 +101,11 @@ namespace DictionaryTool.Core.Cache
 
         public Task SaveAsync(string normalizedWord, WordLookupResult result)
         {
+            if (string.IsNullOrWhiteSpace(normalizedWord) || result == null)
+            {
+                return Task.CompletedTask;
+            }
+
             return Task.Run(() =>
             {
                 var json = JsonConvert.SerializeObject(result);

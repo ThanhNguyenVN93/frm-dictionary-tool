@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -22,7 +23,10 @@ namespace DictionaryTool.Core.Clients
 
         public async Task<DictionaryApiDevResult> GetAsync(string word, CancellationToken ct = default(CancellationToken))
         {
-            var url = BaseUrl + WebUtility.UrlEncode(word);
+            if (string.IsNullOrWhiteSpace(word))
+                return null;
+
+            var url = BaseUrl + Uri.EscapeDataString(word.Trim());
 
             using (var response = await _httpClient.GetAsync(url, ct).ConfigureAwait(false))
             {
@@ -46,13 +50,15 @@ namespace DictionaryTool.Core.Clients
 
                 foreach (var entry in entries)
                 {
+                    if (entry == null) continue;
                     if (entry.Phonetics != null)
                     {
+                        var validPhonetics = entry.Phonetics.Where(p => p != null).ToList();
                         // dictionaryapi.dev thường trả về 1 mục chỉ có "text" (IPA chung,
                         // không audio) và các mục khác chỉ có "audio" (theo từng giọng,
                         // không có "text" riêng) — cần gộp IPA dự phòng vào các mục có
                         // audio, nếu không sẽ mất hẳn ký hiệu IPA cho giọng đó.
-                        var fallbackText = entry.Phonetics
+                        var fallbackText = validPhonetics
                             .Select(p => p.Text)
                             .FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
                         if (string.IsNullOrWhiteSpace(fallbackText))
@@ -60,7 +66,7 @@ namespace DictionaryTool.Core.Clients
                             fallbackText = entry.Phonetic;
                         }
 
-                        var audioEntries = entry.Phonetics.Where(p => !string.IsNullOrWhiteSpace(p.Audio)).ToList();
+                        var audioEntries = validPhonetics.Where(p => !string.IsNullOrWhiteSpace(p.Audio)).ToList();
 
                         if (audioEntries.Count > 0)
                         {

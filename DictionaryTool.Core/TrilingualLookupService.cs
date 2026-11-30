@@ -46,6 +46,10 @@ namespace DictionaryTool.Core
         public async Task<TrilingualResult> LookupAsync(string query, Language? languageHint = null, CancellationToken ct = default(CancellationToken))
         {
             var trimmed = (query ?? string.Empty).Trim();
+            if (trimmed.Length == 0)
+            {
+                return new TrilingualResult { Query = string.Empty, DetectedLanguage = languageHint ?? Language.Unknown };
+            }
 
             Language detected;
             if (languageHint.HasValue)
@@ -85,8 +89,8 @@ namespace DictionaryTool.Core
 
                     // Fallback: nếu MW hoàn toàn không tìm thấy (vd "anh" gõ không
                     // flag VI), kiểm tra xem có phải từ tiếng Việt trong StarDict không.
-                    // "run" không trigger vì MW trả về kết quả → NotFound = false.
-                    if (result.EnglishResult.NotFound)
+                    // Chỉ fallback khi người dùng không khóa ngôn ngữ sang English.
+                    if (languageHint != Language.English && result.EnglishResult != null && result.EnglishResult.NotFound)
                     {
                         var viProbe = await _stardictRepository.LookupViEnAsync(trimmed).ConfigureAwait(false);
                         if (!viProbe.NotFound)
@@ -241,7 +245,9 @@ namespace DictionaryTool.Core
             result.ChineseResult = zhResult;
             await TagAndBreakdownChineseAsync(result.ChineseResult).ConfigureAwait(false);
 
-            var bridgeWord = zhResult.NotFound ? null : ExtractBridgeWord(zhResult.Definitions.OrderBy(d => d.Length));
+            var bridgeWord = zhResult == null || zhResult.NotFound
+                ? null
+                : ExtractBridgeWord((zhResult.Definitions ?? Enumerable.Empty<string>()).OrderBy(d => d?.Length ?? 0));
             if (bridgeWord == null)
             {
                 return;

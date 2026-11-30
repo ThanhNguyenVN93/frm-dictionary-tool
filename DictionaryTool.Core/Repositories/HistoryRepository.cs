@@ -102,7 +102,13 @@ namespace DictionaryTool.Core.Repositories
                                 {
                                     Query = reader.GetString(0),
                                     Language = ParseLanguage(reader.GetString(1)),
-                                    SearchedAtUtc = DateTime.Parse(reader.GetString(2)).ToUniversalTime()
+                                    SearchedAtUtc = DateTime.TryParse(
+                                        reader.GetString(2),
+                                        System.Globalization.CultureInfo.InvariantCulture,
+                                        System.Globalization.DateTimeStyles.RoundtripKind,
+                                        out var parsed)
+                                        ? parsed.ToUniversalTime()
+                                        : DateTime.UtcNow
                                 });
                             }
                         }
@@ -173,9 +179,16 @@ namespace DictionaryTool.Core.Repositories
                         command.Parameters.AddWithValue("@language", language.ToString());
 
                         var json = command.ExecuteScalar() as string;
-                        if (json == null) return null;
+                        if (string.IsNullOrEmpty(json)) return null;
 
-                        return JsonConvert.DeserializeObject<TrilingualResult>(json);
+                        try
+                        {
+                            return JsonConvert.DeserializeObject<TrilingualResult>(json);
+                        }
+                        catch (JsonException)
+                        {
+                            return null;
+                        }
                     }
                 }
             });

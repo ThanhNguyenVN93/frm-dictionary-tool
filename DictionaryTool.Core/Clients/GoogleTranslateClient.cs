@@ -52,15 +52,21 @@ namespace DictionaryTool.Core.Clients
             try { arr = JArray.Parse(json); }
             catch { return; }
 
+            if (arr.Count == 0) return;
+
             // dt=t: arr[0][n][0] — có thể split "word1 word2" thành nhiều token
             var tBlock = arr[0] as JArray;
             if (tBlock != null)
             {
                 foreach (var segment in tBlock)
                 {
-                    var word = segment?[0]?.Value<string>();
-                    if (!string.IsNullOrWhiteSpace(word))
-                        AddWords(word, results);
+                    if (segment is JArray segArr && segArr.Count > 0 && segArr[0]?.Type == JTokenType.String)
+                    {
+                        var word = segArr[0].Value<string>();
+                        if (!string.IsNullOrWhiteSpace(word))
+                            AddWords(word, results);
+                        if (results.Count >= 5) return;
+                    }
                 }
             }
 
@@ -81,6 +87,7 @@ namespace DictionaryTool.Core.Clients
                     if (!(pg[1] is JArray words)) continue;
                     foreach (var w in words)
                     {
+                        if (w?.Type != JTokenType.String) continue;
                         var word = w.Value<string>();
                         if (!string.IsNullOrWhiteSpace(word))
                             AddWords(word, results);
@@ -91,15 +98,37 @@ namespace DictionaryTool.Core.Clients
             }
         }
 
+        private static readonly System.Collections.Generic.HashSet<string> StopWords =
+            new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "to", "an", "the", "of", "in", "on", "at", "for", "by", "with", "as", "is", "be"
+            };
+
         private static void AddWords(string phrase, List<string> results)
         {
             // Google có thể trả về "to study" hay "học sinh" — lấy từng token
-            foreach (var token in phrase.Split(new[] { ' ', ',', ';', '/' }, StringSplitOptions.RemoveEmptyEntries))
+            var tokens = phrase.Split(new[] { ' ', ',', ';', '/' }, StringSplitOptions.RemoveEmptyEntries);
+            int added = 0;
+            foreach (var token in tokens)
             {
                 var w = token.Trim().ToLowerInvariant();
-                if (w.Length >= 2 && !results.Contains(w))
+                if (w.Length >= 2 && !StopWords.Contains(w) && !results.Contains(w))
+                {
                     results.Add(w);
+                    added++;
+                }
                 if (results.Count >= 5) return;
+            }
+
+            if (added == 0)
+            {
+                foreach (var token in tokens)
+                {
+                    var w = token.Trim().ToLowerInvariant();
+                    if (w.Length >= 2 && !results.Contains(w))
+                        results.Add(w);
+                    if (results.Count >= 5) return;
+                }
             }
         }
     }

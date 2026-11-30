@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
@@ -48,23 +49,28 @@ namespace DictionaryTool.Core.Clients
         {
             var result = new MwCollegiateResult();
 
-            if (string.IsNullOrWhiteSpace(apiKey))
+            if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(word))
                 return result;
 
-            var url = baseUrl + WebUtility.UrlEncode(word) + "?key=" + WebUtility.UrlEncode(apiKey);
-
-            if (_usageTracker != null)
-                await _usageTracker.IncrementAsync("Collegiate", ct).ConfigureAwait(false);
+            var url = baseUrl + Uri.EscapeDataString(word.Trim()) + "?key=" + Uri.EscapeDataString(apiKey);
 
             using (var response = await _httpClient.GetAsync(url, ct).ConfigureAwait(false))
             {
+                if (_usageTracker != null)
+                {
+                    try { await _usageTracker.IncrementAsync("Collegiate", ct).ConfigureAwait(false); }
+                    catch (Exception) { }
+                }
+
                 if (response.StatusCode == HttpStatusCode.NotFound)
                     return result;
 
                 response.EnsureSuccessStatusCode();
 
                 var json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                var token = JToken.Parse(json);
+                JToken token;
+                try { token = JToken.Parse(json); }
+                catch (JsonException) { return result; }
 
                 if (token.Type != JTokenType.Array)
                     return result;
@@ -161,15 +167,21 @@ namespace DictionaryTool.Core.Clients
 
         private static string BuildMwAudioUrl(string audioFilename)
         {
+            if (string.IsNullOrWhiteSpace(audioFilename))
+                return null;
+
+            var clean = audioFilename.Trim();
             string subdir;
-            if (audioFilename.StartsWith("bix", System.StringComparison.OrdinalIgnoreCase))
+            if (clean.StartsWith("bix", StringComparison.OrdinalIgnoreCase))
                 subdir = "bix";
-            else if (char.IsDigit(audioFilename[0]) || audioFilename[0] == '_')
+            else if (clean.StartsWith("gg", StringComparison.OrdinalIgnoreCase))
+                subdir = "gg";
+            else if (!char.IsLetter(clean[0]))
                 subdir = "number";
             else
-                subdir = audioFilename[0].ToString().ToLowerInvariant();
+                subdir = char.ToLowerInvariant(clean[0]).ToString();
 
-            return $"https://media.merriam-webster.com/audio/prons/en/us/mp3/{subdir}/{audioFilename}.mp3";
+            return $"https://media.merriam-webster.com/audio/prons/en/us/mp3/{subdir}/{Uri.EscapeDataString(clean)}.mp3";
         }
 
         private class CollegiateEntryDto

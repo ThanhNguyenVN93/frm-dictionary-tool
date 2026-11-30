@@ -32,6 +32,8 @@ namespace DictionaryTool.Core.Cache
                 using (var command = connection.CreateCommand())
                 {
                     command.CommandText = @"
+                        PRAGMA busy_timeout=5000;
+                        PRAGMA journal_mode=WAL;
                         CREATE TABLE IF NOT EXISTS ApiUsage (
                             ApiName TEXT PRIMARY KEY,
                             UsageDate TEXT NOT NULL,
@@ -51,13 +53,24 @@ namespace DictionaryTool.Core.Cache
                 using (var connection = new SQLiteConnection(_connectionString))
                 {
                     connection.Open();
-                    using (var transaction = connection.BeginTransaction())
+                    using (var pragma = connection.CreateCommand())
+                    {
+                        pragma.CommandText = "PRAGMA busy_timeout=5000;";
+                        pragma.ExecuteNonQuery();
+                    }
+
+                    using (var begin = connection.CreateCommand())
+                    {
+                        begin.CommandText = "BEGIN IMMEDIATE;";
+                        begin.ExecuteNonQuery();
+                    }
+
+                    try
                     {
                         int newCount = 1;
 
                         using (var select = connection.CreateCommand())
                         {
-                            select.Transaction = transaction;
                             select.CommandText = "SELECT UsageDate, CallCount FROM ApiUsage WHERE ApiName = @name;";
                             select.Parameters.AddWithValue("@name", apiName);
                             using (var reader = select.ExecuteReader())
@@ -73,7 +86,6 @@ namespace DictionaryTool.Core.Cache
 
                         using (var upsert = connection.CreateCommand())
                         {
-                            upsert.Transaction = transaction;
                             upsert.CommandText = @"
                                 INSERT INTO ApiUsage (ApiName, UsageDate, CallCount)
                                 VALUES (@name, @date, @count)
@@ -84,8 +96,29 @@ namespace DictionaryTool.Core.Cache
                             upsert.ExecuteNonQuery();
                         }
 
-                        transaction.Commit();
+                        using (var commit = connection.CreateCommand())
+                        {
+                            commit.CommandText = "COMMIT;";
+                            commit.ExecuteNonQuery();
+                        }
+
                         return newCount;
+                    }
+                    catch
+                    {
+                        try
+                        {
+                            using (var rollback = connection.CreateCommand())
+                            {
+                                rollback.CommandText = "ROLLBACK;";
+                                rollback.ExecuteNonQuery();
+                            }
+                        }
+                        catch
+                        {
+                            // Ignore rollback errors if SQLite already rolled back.
+                        }
+                        throw;
                     }
                 }
             }, ct);

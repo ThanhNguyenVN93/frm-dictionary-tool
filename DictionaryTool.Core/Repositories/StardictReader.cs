@@ -26,17 +26,26 @@ namespace DictionaryTool.Core.Repositories
                 while (pos < idxBytes.Length)
                 {
                     int wordStart = pos;
-                    while (idxBytes[pos] != 0)
+                    while (pos < idxBytes.Length && idxBytes[pos] != 0)
                     {
                         pos++;
                     }
+                    if (pos >= idxBytes.Length)
+                        break;
+
                     var word = Encoding.UTF8.GetString(idxBytes, wordStart, pos - wordStart);
                     pos++; // bỏ qua byte 0 kết thúc chuỗi
+
+                    if (pos + 8 > idxBytes.Length)
+                        break;
 
                     uint offset = ReadUInt32BigEndian(idxBytes, pos);
                     pos += 4;
                     uint length = ReadUInt32BigEndian(idxBytes, pos);
                     pos += 4;
+
+                    if (offset > (uint)dictData.Length || length > (uint)dictData.Length - offset)
+                        continue;
 
                     var definition = Encoding.UTF8.GetString(dictData, (int)offset, (int)length);
                     yield return new KeyValuePair<string, string>(word, definition);

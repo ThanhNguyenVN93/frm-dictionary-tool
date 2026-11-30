@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -18,6 +19,23 @@ namespace DictionaryTool.Core.Cache
     {
         private readonly string _cacheDirectory;
         private readonly HttpClient _httpClient;
+        private static readonly SemaphoreSlim[] _stripedLocks = CreateStripedLocks(64);
+
+        private static SemaphoreSlim[] CreateStripedLocks(int count)
+        {
+            var locks = new SemaphoreSlim[count];
+            for (int i = 0; i < count; i++)
+            {
+                locks[i] = new SemaphoreSlim(1, 1);
+            }
+            return locks;
+        }
+
+        private static SemaphoreSlim GetLockForPath(string filePath)
+        {
+            var index = (StringComparer.OrdinalIgnoreCase.GetHashCode(filePath) & 0x7FFFFFFF) % _stripedLocks.Length;
+            return _stripedLocks[index];
+        }
 
         public AudioCacheRepository(HttpClient httpClient = null, string cacheDirectory = null)
         {
@@ -34,19 +52,71 @@ namespace DictionaryTool.Core.Cache
 
         public async Task<byte[]> GetOrDownloadAsync(string audioUrl, CancellationToken ct = default(CancellationToken))
         {
-            var filePath = GetCacheFilePath(audioUrl);
-
-            if (File.Exists(filePath))
+            if (string.IsNullOrWhiteSpace(audioUrl) ||
+                !Uri.TryCreate(audioUrl, UriKind.Absolute, out var uri) ||
+                uri.Scheme != Uri.UriSchemeHttps ||
+                uri.IsLoopback)
             {
-                return await Task.Run(() => File.ReadAllBytes(filePath), ct).ConfigureAwait(false);
+                throw new ArgumentException("Invalid or insecure audio URL.", nameof(audioUrl));
             }
 
-            using (var response = await _httpClient.GetAsync(audioUrl, ct).ConfigureAwait(false))
+            var filePath = GetCacheFilePath(audioUrl);
+            var keyLock = GetLockForPath(filePath);
+            await keyLock.WaitAsync(ct).ConfigureAwait(false);
+            try
             {
-                response.EnsureSuccessStatusCode();
-                var data = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
-                await Task.Run(() => File.WriteAllBytes(filePath, data), ct).ConfigureAwait(false);
-                return data;
+                if (File.Exists(filePath))
+                {
+                    var existing = await Task.Run(() => File.ReadAllBytes(filePath), ct).ConfigureAwait(false);
+                    if (existing.Length > 0)
+                    {
+                        return existing;
+                    }
+                    try { File.Delete(filePath); } catch (IOException) { }
+                }
+
+                using (var response = await _httpClient.GetAsync(uri, ct).ConfigureAwait(false))
+                {
+                    response.EnsureSuccessStatusCode();
+                    var data = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                    if (data == null || data.Length == 0)
+                    {
+                        throw new InvalidOperationException("Downloaded audio is empty.");
+                    }
+
+                    var tempPath = filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    await Task.Run(() =>
+                    {
+                        try
+                        {
+                            File.WriteAllBytes(tempPath, data);
+                            if (!File.Exists(filePath))
+                            {
+                                try
+                                {
+                                    File.Move(tempPath, filePath);
+                                }
+                                catch (IOException) when (File.Exists(filePath))
+                                {
+                                    // Another process/thread already wrote the cache file.
+                                }
+                            }
+                        }
+                        finally
+                        {
+                            if (File.Exists(tempPath))
+                            {
+                                try { File.Delete(tempPath); } catch (IOException) { }
+                            }
+                        }
+                    }, ct).ConfigureAwait(false);
+
+                    return data;
+                }
+            }
+            finally
+            {
+                keyLock.Release();
             }
         }
 

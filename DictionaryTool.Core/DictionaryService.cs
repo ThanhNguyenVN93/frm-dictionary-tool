@@ -104,7 +104,7 @@ namespace DictionaryTool.Core
                 var data = await _dictionaryApiDevClient.GetAsync(word, ct).ConfigureAwait(false);
                 return Outcome<DictionaryApiDevResult>.Success(data);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 throw;
             }
@@ -128,7 +128,7 @@ namespace DictionaryTool.Core
                 var learner = await _merriamWebsterClient.GetLearnerAsync(word, ct).ConfigureAwait(false);
                 return Outcome<MwCollegiateResult>.Success(new MwCollegiateResult { Meanings = learner });
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 throw;
             }
