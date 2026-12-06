@@ -3,5 +3,11 @@
   <!-- Nhúng tất cả assembly copy-local (managed + native SQLite.Interop) vào exe. -->
   <Costura>
     <IncludeDebugSymbols>false</IncludeDebugSymbols>
+    <Unmanaged32Assemblies>
+      SQLite.Interop
+    </Unmanaged32Assemblies>
+    <Unmanaged64Assemblies>
+      SQLite.Interop
+    </Unmanaged64Assemblies>
   </Costura>
 </Weavers>
