@@ -578,18 +578,30 @@ namespace DictionaryTool.UI
         private async void debounceTimer_Tick(object sender, EventArgs e)
         {
             debounceTimer.Stop();
-            await SearchAsync(txtSearch.Text);
+            await SafeSearchAsync(txtSearch.Text);
         }
 
         private async void btnSearch_Click(object sender, EventArgs e)
         {
             debounceTimer.Stop();
-            await SearchAsync(txtSearch.Text);
+            await SafeSearchAsync(txtSearch.Text);
         }
 
         private async void btnRetry_Click(object sender, EventArgs e)
         {
-            await SearchAsync(_lastSearchedWord);
+            await SafeSearchAsync(_lastSearchedWord);
+        }
+
+        private async Task SafeSearchAsync(string query)
+        {
+            try
+            {
+                await SearchAsync(query);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SafeSearchAsync] {ex}");
+            }
         }
 
         private async Task SearchFromHistoryAsync(string query, Language language)
@@ -1781,7 +1793,12 @@ namespace DictionaryTool.UI
                     baseFont = c.Font;
                     _baseFonts[c] = baseFont;
                 }
+                var prevFont = c.Font;
                 c.Font = new Font(baseFont.FontFamily, baseFont.Size * UiFont.Scale, baseFont.Style);
+                if (prevFont != null && !ReferenceEquals(prevFont, baseFont))
+                {
+                    prevFont.Dispose();
+                }
             }
             // Nội dung định nghĩa/ví dụ được render lại qua UiFont.Get nên tự co giãn.
         }

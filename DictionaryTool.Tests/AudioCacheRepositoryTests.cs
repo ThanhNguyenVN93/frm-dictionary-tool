@@ -34,26 +34,30 @@ namespace DictionaryTool.Tests
         public async Task GetOrDownloadAsync_SecondCallForSameUrl_ReadsFromDiskWithoutNetworkCall()
         {
             var handler = new StubHttpMessageHandler(HttpStatusCode.OK, "fake-mp3-bytes");
-            var httpClient = new HttpClient(handler);
-            var repo = new AudioCacheRepository(httpClient, _cacheDir);
-            const string url = "https://example.com/hello-us.mp3";
+            using (var httpClient = new HttpClient(handler))
+            {
+                var repo = new AudioCacheRepository(httpClient, _cacheDir);
+                const string url = "https://example.com/hello-us.mp3";
 
-            var first = await repo.GetOrDownloadAsync(url);
-            var second = await repo.GetOrDownloadAsync(url);
+                var first = await repo.GetOrDownloadAsync(url);
+                var second = await repo.GetOrDownloadAsync(url);
 
-            Assert.AreEqual(1, handler.CallCount, "Lần tra thứ 2 phải đọc từ cache đĩa, không gọi mạng lại.");
-            CollectionAssert.AreEqual(first, second);
-            CollectionAssert.AreEqual(Encoding.UTF8.GetBytes("fake-mp3-bytes"), first);
+                Assert.AreEqual(1, handler.CallCount, "Lần tra thứ 2 phải đọc từ cache đĩa, không gọi mạng lại.");
+                CollectionAssert.AreEqual(first, second);
+                CollectionAssert.AreEqual(Encoding.UTF8.GetBytes("fake-mp3-bytes"), first);
+            }
         }
 
         [TestMethod]
         public async Task GetOrDownloadAsync_WritesCacheFileToDisk()
         {
             var handler = new StubHttpMessageHandler(HttpStatusCode.OK, "fake-mp3-bytes");
-            var httpClient = new HttpClient(handler);
-            var repo = new AudioCacheRepository(httpClient, _cacheDir);
+            using (var httpClient = new HttpClient(handler))
+            {
+                var repo = new AudioCacheRepository(httpClient, _cacheDir);
 
-            await repo.GetOrDownloadAsync("https://example.com/hello-us.mp3");
+                await repo.GetOrDownloadAsync("https://example.com/hello-us.mp3");
+            }
 
             var files = Directory.GetFiles(_cacheDir, "*.mp3");
             Assert.AreEqual(1, files.Length);

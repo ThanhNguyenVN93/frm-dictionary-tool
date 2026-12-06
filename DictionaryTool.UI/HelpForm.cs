@@ -134,14 +134,15 @@ namespace DictionaryTool.UI
                 Margin = new Padding(0, 0, 0, 4)
             };
 
+            var bodyFont = new Font("Segoe UI", 9.5F);
             var lblBody = new Label
             {
                 Text = body,
-                Font = new Font("Segoe UI", 9.5F),
+                Font = bodyFont,
                 ForeColor = UiPalette.TextSecondary,
                 AutoSize = false,
                 Width = 468,
-                Height = MeasureHeight(body, new Font("Segoe UI", 9.5F), 468) + 6,
+                Height = MeasureHeight(body, bodyFont, 468) + 6,
                 Margin = new Padding(0, 0, 0, 12)
             };
 

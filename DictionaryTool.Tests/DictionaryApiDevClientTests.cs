@@ -30,16 +30,18 @@ namespace DictionaryTool.Tests
                 }]
             }]";
 
-            var httpClient = new HttpClient(new StubHttpMessageHandler(HttpStatusCode.OK, json));
-            var client = new DictionaryApiDevClient(httpClient);
+            using (var httpClient = new HttpClient(new StubHttpMessageHandler(HttpStatusCode.OK, json)))
+            {
+                var client = new DictionaryApiDevClient(httpClient);
 
-            var result = await client.GetAsync("boyfriend");
+                var result = await client.GetAsync("boyfriend");
 
-            Assert.IsNotNull(result);
-            Assert.AreEqual(1, result.Phonetics.Count);
-            Assert.AreEqual("/ˈbɔɪˌfɹɛnd/", result.Phonetics[0].Text);
-            Assert.AreEqual("https://api.dictionaryapi.dev/media/pronunciations/en/boyfriend-us.mp3", result.Phonetics[0].AudioUrl);
-            Assert.AreEqual("US", result.Phonetics[0].AccentLabel);
+                Assert.IsNotNull(result);
+                Assert.AreEqual(1, result.Phonetics.Count);
+                Assert.AreEqual("/ˈbɔɪˌfɹɛnd/", result.Phonetics[0].Text);
+                Assert.AreEqual("https://api.dictionaryapi.dev/media/pronunciations/en/boyfriend-us.mp3", result.Phonetics[0].AudioUrl);
+                Assert.AreEqual("US", result.Phonetics[0].AccentLabel);
+            }
         }
 
         [TestMethod]
@@ -58,15 +60,17 @@ namespace DictionaryTool.Tests
                 }]
             }]";
 
-            var httpClient = new HttpClient(new StubHttpMessageHandler(HttpStatusCode.OK, json));
-            var client = new DictionaryApiDevClient(httpClient);
+            using (var httpClient = new HttpClient(new StubHttpMessageHandler(HttpStatusCode.OK, json)))
+            {
+                var client = new DictionaryApiDevClient(httpClient);
 
-            var result = await client.GetAsync("example");
+                var result = await client.GetAsync("example");
 
-            Assert.IsNotNull(result);
-            Assert.AreEqual(1, result.Phonetics.Count);
-            Assert.AreEqual("/example-ipa/", result.Phonetics[0].Text);
-            Assert.AreEqual(string.Empty, result.Phonetics[0].AudioUrl);
+                Assert.IsNotNull(result);
+                Assert.AreEqual(1, result.Phonetics.Count);
+                Assert.AreEqual("/example-ipa/", result.Phonetics[0].Text);
+                Assert.AreEqual(string.Empty, result.Phonetics[0].AudioUrl);
+            }
         }
     }
 }
