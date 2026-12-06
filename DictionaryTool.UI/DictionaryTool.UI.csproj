@@ -140,6 +140,25 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
+  <!-- Costura không tự nhúng SQLite.Interop.dll (nó đến từ NuGet build props, không phải
+       reference copy-local) => exe chạy lẻ báo DllNotFoundException. Nhúng thủ công theo
+       quy ước tên resource của Costura (costura32./costura64.). -->
+  <PropertyGroup>
+    <SqliteNuGetRoot Condition=" '$(NuGetPackageRoot)' != '' ">$(NuGetPackageRoot)</SqliteNuGetRoot>
+    <SqliteNuGetRoot Condition=" '$(SqliteNuGetRoot)' == '' ">$(UserProfile)\.nuget\packages\</SqliteNuGetRoot>
+    <SqliteNuGetRoot Condition=" !HasTrailingSlash('$(SqliteNuGetRoot)') ">$(SqliteNuGetRoot)\</SqliteNuGetRoot>
+    <SqliteNativeRoot>$(SqliteNuGetRoot)stub.system.data.sqlite.core.netframework\1.0.119\build\net46</SqliteNativeRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(SqliteNativeRoot)\x86\SQLite.Interop.dll">
+      <LogicalName>costura32.sqlite.interop.dll</LogicalName>
+      <Link>costura32\SQLite.Interop.dll</Link>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(SqliteNativeRoot)\x64\SQLite.Interop.dll">
+      <LogicalName>costura64.sqlite.interop.dll</LogicalName>
+      <Link>costura64\SQLite.Interop.dll</Link>
+    </EmbeddedResource>
+  </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="MainForm.resx">
       <DependentUpon>MainForm.cs</DependentUpon>
